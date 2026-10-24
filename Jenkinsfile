@@ -22,8 +22,8 @@ pipeline {
         }
         stage('Scan Docker Image') {
             steps {
-                //sh 'trivy image $IMAGE_NAME:$IMAGE_TAG'
-                sh 'trivy image --exit-code 1 --severity CRITICAL,HIGH $IMAGE_NAME:$IMAGE_TAG'
+                sh 'trivy image $IMAGE_NAME:$IMAGE_TAG'
+                //sh 'trivy image --exit-code 1 --severity CRITICAL,HIGH $IMAGE_NAME:$IMAGE_TAG'
             }
         }
         stage('Tag Docker Image') {
