@@ -1,96 +1,60 @@
 pipeline {
-    agent {
-        docker {
-            image 'ubuntu:latest'
-        }
-    }
-
     parameters {
-        string(name: 'IMG_TAG', defaultValue: 'latest', description: 'Add a tag for your Image')
+        string(name: 'IMAGE_TAG', defaultValue: 'latest', description: 'Add tag for your image')
+        string(name: 'IMAGE_NAME', defaultValue: 'simple_image_name', description: 'Add image name for your docker image')
     }
-
     environment {
-        IMG  = 'my_python_app'
-        REPO = 'cmuriukin/class_24_repository'
+        REPO = 'cmuriukin/class_28_repo'
     }
+    
+    agent any
 
     stages {
-        stage('Checkout Git Project') {
+        stage('Checkout Git Repository') {
             steps {
-                checkout([
-                    $class: 'GitSCM',
-                    branches: [[name: "*/${env.BRANCH_NAME}"]],
-                    userRemoteConfigs: [[url: 'https://github.com/cmuriukin/my-simple-python-application.git']]
-                ])
+                git branch: 'feature-class_28', url: 'https://github.com/cmuriukin/my-simple-python-application.git'
             }
         }
-
-        stage('Docker Build Image') {
+        stage('Build Docker image') {
             steps {
-                sh 'docker build -t $IMG:$IMG_TAG .'
+                sh 'docker build -t $IMAGE_NAME:$IMAGE_TAG .'
             }
         }
-
         stage('Scan Docker Image') {
             steps {
-                script {
-                    def scanStatus = sh(
-                        script: 'trivy image --exit-code 1 --severity CRITICAL $IMG:$IMG_TAG',
-                        returnStatus: true
-                    )
-
-                    if (scanStatus != 0) {
-                        slackSend (
-                            color: 'warning',
-                            message: "Docker Build ${BUILD_NUMBER} on branch ${env.BRANCH_NAME} found CRITICAL vulnerability",
-                            channel: '#class_24_docker_project',
-                            tokenCredentialId: 'slack_channel'
-                        )
-                    }
-                }
+                //sh 'trivy image $IMAGE_NAME:$IMAGE_TAG'
+                sh 'trivy image --exit-code 1 --severity CRITICAL,HIGH $IMAGE_NAME:$IMAGE_TAG'
             }
         }
-
         stage('Tag Docker Image') {
             steps {
-                sh 'docker tag $IMG:$IMG_TAG $REPO:$IMG_TAG'
-                sh 'docker tag $IMG:$IMG_TAG $REPO:$BUILD_NUMBER'
-                sh 'docker tag $IMG:$IMG_TAG $REPO:${env.BRANCH_NAME}-${BUILD_NUMBER}'
+                sh 'docker tag $IMAGE_NAME:$IMAGE_TAG $REPO:$IMAGE_TAG'
+                sh 'docker tag $IMAGE_NAME:$IMAGE_TAG $REPO:$BUILD_NUMBER'
             }
         }
-
-        stage('Push Docker Image to Docker Hub') {
+        stage('Docker push Image dockerhub') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'docker_credential',
-                    passwordVariable: 'DOCKERHUB_PASSWORD',
-                    usernameVariable: 'DOCKER_USERNAME'
-                )]) {
-                    sh "echo $DOCKERHUB_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin"
-                    sh 'docker push $REPO:$IMG_TAG'
+                withCredentials([usernamePassword(credentialsId: 'docker_jenkins_pat', passwordVariable: 'DOCKER_HUB_PASSWORD', usernameVariable: 'DOCKER_HUB_USER')]) {
+                    sh 'echo $DOCKER_HUB_PASSWORD | docker login -u $DOCKER_HUB_USER --password-stdin'
+                    sh 'docker push $REPO:$IMAGE_TAG'
                     sh 'docker push $REPO:$BUILD_NUMBER'
-                    sh 'docker push $REPO:${env.BRANCH_NAME}-${BUILD_NUMBER}'
                 }
             }
         }
     }
-
+//communication - Read about Jenkins integration with Slack
     post {
-        success {
-            slackSend (
-                color: 'good',
-                message: "✅ Docker Build ${BUILD_NUMBER} on branch ${env.BRANCH_NAME} completed successfully",
-                channel: '#class_24_docker_project',
-                tokenCredentialId: 'slack_channel'
-            )
-        }
-        failure {
-            slackSend (
-                color: 'danger',
-                message: "❌ Docker Build ${BUILD_NUMBER} on branch ${env.BRANCH_NAME} failed",
-                channel: '#class_24_docker_project',
-                tokenCredentialId: 'slack_channel'
-            )
-        }
+      success {
+        slackSend channel: 'class_28_docker_ci',
+        color: 'good',
+        message: "Docker Build Id $BUILD_NUMBER was built and published Successfully",
+        tokenCredentialId: 'class_28_slack_jenkins_cred'
+      }
+      failure {
+        slackSend channel: 'class_28_docker_ci',
+        color: 'danger',
+        message: "Docker Build Id $BUILD_NUMBER Failed",
+        tokenCredentialId: 'class_28_slack_jenkins_cred'
+      }
     }
 }
