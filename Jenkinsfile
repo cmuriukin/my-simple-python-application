@@ -7,7 +7,11 @@ pipeline {
         REPO = 'cmuriukin/class_28_repo'
     }
     
-    agent any
+    //agent any
+    agent {
+        label 'ec2-node'
+    }
+
 
     stages {
         stage('Checkout Git Repository') {
